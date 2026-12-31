@@ -1,0 +1,261 @@
+import * as store from './store.js';
+import { createListener } from './listen.js';
+import { plain } from './align.js';
+
+// ---------- small helpers ----------
+export const $ = s => document.querySelector(s);
+export function h(tag, props = {}, ...kids) { // text always goes in as text, never as markup
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v; else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'style') el.style.cssText = v; else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.flat(9).filter(k => k != null && k !== false)); return el;
+}
+export function icon(name, cls = '') {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  s.setAttribute('class', 'i ' + cls); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '#i-' + name); s.append(u); return s;
+}
+export const num = n => n.toLocaleString('en');
+export const plural = (n, w) => `${num(n)} ${w}${n === 1 ? '' : 's'}`;
+export const say = t => { $('#live').textContent = ''; setTimeout(() => { $('#live').textContent = t; }, 50); };
+let toastTimer;
+export function toast(text, action, run) {
+  $('.toast')?.remove(); clearTimeout(toastTimer);
+  const el = h('div', { class: 'toast' }, h('span', {}, text), action && h('button', { class: 'btn', onclick: () => { el.remove(); run(); } }, action));
+  document.body.append(el); say(text); toastTimer = setTimeout(() => el.remove(), action ? 9000 : 5000);
+}
+const bar = (part, all, label) => h('div', { class: 'bar', role: 'img', 'aria-label': label }, h('i', { style: `width:${all ? Math.min(100, part / all * 100) : 0}%` }));
+const view = $('#view');
+const show = (...kids) => view.replaceChildren(...kids.flat().filter(Boolean));
+
+// ---------- data ----------
+const files = {};
+export const get = name => files[name] ??= fetch(`data/${name}.json`).then(r => { if (!r.ok) throw new Error(name); return r.json(); }).catch(e => { delete files[name]; throw e; });
+let meta, arabic;
+export const surah = n => meta.surahs[n - 1];
+export const ayahText = (s, a) => arabic[s - 1][a - 1];
+const parahOf = (s, a) => { let p = 0; for (const [x, y] of meta.juz) if (s > x || (s === x && a >= y)) p++; else break; return p; };
+const TOTAL = 6236;
+
+// ---------- audio ----------
+const BUNDLED = new Set([1, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114]);
+const pad = n => String(n).padStart(3, '0');
+const audio = new Audio(); audio.preload = 'auto';
+let queue = null;
+export function stopAudio() { queue = null; audio.pause(); $('.player')?.remove(); document.querySelectorAll('.playing').forEach(e => e.classList.remove('playing')); }
+export function play(s, a, to = a) {
+  if (!queue) stopAudio(); queue = { s, a, to };
+  audio.src = BUNDLED.has(s) ? `audio/${pad(s)}${pad(a)}.mp3` : `https://everyayah.com/data/Alafasy_64kbps/${pad(s)}${pad(a)}.mp3`;
+  document.querySelectorAll('.playing').forEach(e => e.classList.remove('playing'));
+  const row = document.getElementById(`ayah-${s}-${a}`); row?.classList.add('playing');
+  if (to > a || queue.many) row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  $('.player')?.remove();
+  view.append(h('div', { class: 'player' }, h('span', {}, `Playing ${surah(s).name} ${s}:${a}`), h('button', { class: 'btn', onclick: stopAudio }, icon('square'), 'Stop')));
+  audio.play().catch(e => { if (e.name !== 'AbortError') audioFailed(); });
+}
+function audioFailed() {
+  if (!queue) return; const s = queue.s; stopAudio();
+  toast(BUNDLED.has(s) ? 'The audio did not play. Check your connection and try again.' : 'The audio did not load. Check your internet connection and try again.');
+}
+audio.addEventListener('ended', () => { if (queue && queue.a < queue.to) play(queue.s, queue.a + 1, queue.to); else stopAudio(); });
+audio.addEventListener('error', audioFailed);
+
+// ---------- pages ----------
+const opening = t => { const w = t.split(' '); return w.length > 14 ? w.slice(0, 12).join(' ') + ' …' : t; };
+function hero() {
+  const st = store.state.stop, done = store.totalRead();
+  const s = st ? st.s : 1; let a = st ? st.a : 1, target = s, next = a;
+  if (st) { if (a < surah(s).count) next = a + 1; else { target = s < 114 ? s + 1 : 1; next = 1; } }
+  return h('section', { class: 'hero' },
+    h('h1', {}, st ? `You stopped at ${surah(s).name} ${s}:${a}` : 'Start your recitation'),
+    h('p', { class: 'ar', lang: 'ar' }, opening(ayahText(target, next))),
+    h('div', { class: 'row' },
+      h('a', { class: 'btn', href: `#surah-${target}-${next}` }, icon('book-open'), st ? `Continue from ${target}:${next}` : 'Start with Al Fatihah'),
+      h('a', { class: 'btn ghost', href: st ? `#listen-${target}-${next}` : '#listen-1-1' }, icon('mic'), 'Listen to me')),
+    h('div', { class: 'stack', style: 'gap:8px' }, bar(done, TOTAL, 'Quran recited'),
+      h('p', {}, done ? `${num(done)} of ${num(TOTAL)} ayahs recited` : 'Tap "I stopped here" on any ayah and this page will remember your place.')));
+}
+function surahRow(s) {
+  const r = store.countRead(s.n);
+  return h('a', { href: `#surah-${s.n}` }, h('span', { class: 'n' }, String(s.n)), h('span', {}, h('b', {}, s.name), h('small', {}, `${s.mean}, ${plural(s.count, 'ayah')}`)),
+    h('span', { class: 'ar', lang: 'ar' }, s.ar), r > 0 && bar(r, s.count, `${r} of ${s.count} ayahs recited`));
+}
+function surahsPage() {
+  const list = h('div', { class: 'list' }), empty = h('p', { class: 'soft', hidden: true }, 'No surah matches. Try a number, or a name like Yasin.');
+  const squash = t => t.toLowerCase().replace(/[^a-z0-9\u0621-\u064a]/g, '').replace(/(.)\1+/g, '$1');
+  const fill = q => {
+    const k = squash(plain(q) || q), hits = meta.surahs.filter(s => !k || String(s.n) === k || squash(s.name).includes(k) || squash(s.mean).includes(k) || squash(plain(s.ar)).includes(k));
+    list.replaceChildren(...hits.map(surahRow)); empty.hidden = hits.length > 0;
+  };
+  fill('');
+  show(hero(), h('div', { class: 'row between' }, h('h2', {}, 'All surahs')),
+    h('label', {}, h('span', { class: 'sr' }, 'Find a surah'), h('input', { class: 'search', id: 'find-surah', type: 'search', placeholder: 'Find a surah by name or number', oninput: e => fill(e.target.value) })), list, empty);
+}
+function parahsPage() {
+  const rows = meta.juz.map(([s, a], i) => {
+    const [r, all] = parahProgress(i);
+    return h('a', { href: `#surah-${s}-${a}` }, h('span', { class: 'n' }, String(i + 1)), h('span', {}, h('b', {}, `Parah ${i + 1}`), h('small', {}, `Starts at ${surah(s).name} ${s}:${a}`)),
+      h('span', { class: 'soft' }, r === all ? icon('check') : r ? `${Math.floor(r / all * 100)}%` : ''), r > 0 && bar(r, all, `${r} of ${all} ayahs recited`));
+  });
+  show(h('h1', {}, 'Read by parah'), h('div', { class: 'list' }, rows));
+}
+function parahProgress(i) {
+  const [s1, a1] = meta.juz[i], [s2, a2] = meta.juz[i + 1] || [115, 1]; let r = 0, all = 0;
+  for (let s = s1; s <= Math.min(s2, 114); s++) {
+    const from = s === s1 ? a1 : 1, to = s === s2 ? a2 - 1 : surah(s).count; if (to < from) continue; all += to - from + 1;
+    for (const [x, y] of store.state.read[s] || []) r += Math.max(0, Math.min(y, to) - Math.max(x, from) + 1);
+  }
+  return [r, all];
+}
+
+async function surahPage(n, at) {
+  const s = surah(n), p = store.state.prefs;
+  const [ur, en] = await Promise.all([p.urdu ? get('urdu') : null, p.english ? get('english') : null]);
+  const token = route.token;
+  const list = h('div', {}); const rows = [];
+  const build = a => {
+    const key = `${n}:${a}`, box = h('article', { class: 'ayah', id: `ayah-${n}-${a}`, 'aria-label': `Ayah ${key}` });
+    const paint = () => {
+      const st = store.state.stop, here = st && st.s === n && st.a === a, savedNow = store.isSaved(key);
+      box.classList.toggle('stopped', !!here);
+      top.replaceChildren(...[h('span', { class: 'num' }, key), h('span', { class: 'soft' }, `Parah ${parahOf(n, a)}`),
+        meta.sajda.includes(key) && h('span', { class: 'tag' }, 'Sajda'),
+        here ? h('span', { class: 'tag stop' }, icon('bookmark-check'), 'You stopped here') : store.isRead(n, a) ? h('span', { class: 'tag' }, icon('check'), 'Recited') : null].filter(Boolean));
+      stopBtn.setAttribute('aria-pressed', String(!!here)); saveBtn.setAttribute('aria-pressed', String(savedNow)); saveBtn.lastChild.textContent = savedNow ? 'Saved' : 'Save';
+    };
+    const top = h('div', { class: 'row' });
+    const stopBtn = h('button', { class: 'btn', onclick: () => {
+      const r = store.stopAt(n, a);
+      if (r.offer) toast(`Bookmark moved to ${key}. Did you recite from ayah 1?`, `Count 1 to ${a}`, () => { const all = store.stopAt(n, a, 1); toast(`${plural(all.added, 'more ayah')} added to your progress.`, 'Undo', r.undo); });
+      else toast(`Bookmark moved to ${key}.${r.added ? ` ${plural(r.added, 'ayah')} added to your progress.` : ''}`, 'Undo', r.undo);
+    } }, icon('bookmark'), 'I stopped here');
+    const saveBtn = h('button', { class: 'btn quiet', onclick: () => toast(store.toggleSaved(key) ? `Ayah ${key} saved.` : `Ayah ${key} removed from saved.`) }, icon('star'), 'Save');
+    box.append(top, h('p', { class: 'ar', lang: 'ar' }, arabic[n - 1][a - 1]));
+    if (ur) box.append(h('p', { class: 'ur', lang: 'ur' }, ur[n - 1][a - 1]));
+    if (en) box.append(h('p', { class: 'en' }, en[n - 1][a - 1]));
+    box.append(h('div', { class: 'row', style: 'gap:8px' }, stopBtn, h('button', { class: 'btn quiet', onclick: () => { stopAudio(); play(n, a); } }, icon('play'), 'Play'),
+      h('a', { class: 'btn quiet', href: `#listen-${n}-${a}` }, icon('mic'), 'Recite'), saveBtn,
+      h('button', { class: 'btn quiet', onclick: () => copy([arabic[n - 1][a - 1], ur?.[n - 1][a - 1], en?.[n - 1][a - 1], `Quran ${key}`].filter(Boolean).join('\n')) }, icon('copy'), 'Copy')));
+    box.paint = paint; paint(); return box;
+  };
+  for (let a = 1; a <= s.count; a++) rows.push(build(a));
+  if (token !== route.token) return;
+  list.append(...rows); route.repaint = () => rows.forEach(r => r.paint());
+  const r = store.countRead(n);
+  show(h('div', { class: 'head' }, h('div', {}, h('h1', {}, s.name), h('p', { class: 'soft' }, `${s.mean}. Surah ${n}, ${plural(s.count, 'ayah')}, ${s.type === 'meccan' ? 'Makki' : 'Madani'}.${r ? ` ${num(r)} recited.` : ''}`)), h('span', { class: 'ar', lang: 'ar' }, s.ar)),
+    h('div', { class: 'row' }, h('a', { class: 'btn main', href: `#listen-${n}` }, icon('mic'), 'Listen to me'), h('button', { class: 'btn', onclick: () => { stopAudio(); play(n, 1, s.count); } }, icon('play'), 'Play surah')),
+    n !== 1 && n !== 9 && h('p', { class: 'ar bism', lang: 'ar' }, arabic[0][0]), list,
+    h('div', { class: 'row between' }, n > 1 ? h('a', { class: 'btn', href: `#surah-${n - 1}` }, icon('arrow-left'), surah(n - 1).name) : h('span'), n < 114 && h('a', { class: 'btn', href: `#surah-${n + 1}` }, surah(n + 1).name, icon('arrow-right'))));
+  if (at) { const el = document.getElementById(`ayah-${n}-${at}`); el?.scrollIntoView({ block: 'start' }); requestAnimationFrame(() => el?.scrollIntoView({ block: 'start' })); }
+}
+async function copy(text) { try { await navigator.clipboard.writeText(text); toast('Ayah copied.'); } catch { toast('Copy is blocked in this browser.'); } }
+
+let lastSearch = '';
+function searchPage() {
+  const out = h('div', { 'aria-live': 'polite' });
+  const run = async q => {
+    lastSearch = q; const t = q.trim(), mine = run.id = (run.id || 0) + 1;
+    const ref = t.match(/^(\d{1,3})\s*[: ]\s*(\d{1,3})$/);
+    if (ref && meta.surahs[ref[1] - 1]?.count >= +ref[2] && +ref[2] > 0) return out.replaceChildren(h('a', { class: 'btn main', href: `#surah-${+ref[1]}-${+ref[2]}` }, `Open ${surah(+ref[1]).name} ${+ref[1]}:${+ref[2]}`));
+    if (t.length < 2) return out.replaceChildren(h('p', { class: 'soft' }, 'Type at least 2 letters. You can also type an ayah number, like 2:255.'));
+    out.replaceChildren(h('div', { class: 'skeleton' }));
+    try {
+      const [ur, en, sp] = await Promise.all([get('urdu'), get('english'), get('spoken')]); if (mine !== run.id) return;
+      const latin = /[a-z]/i.test(t), low = t.toLowerCase(), ar = plain(t), fold = x => x.replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/\s+/g, ' ');
+      const hits = [];
+      for (let s = 0; s < 114; s++) for (let a = 0; a < sp[s].length; a++) {
+        const inAr = !latin && ar && (spoken(sp, s, a)).includes(ar), inUr = !latin && fold(ur[s][a]).includes(fold(t)), inEn = latin && en[s][a].toLowerCase().includes(low);
+        if (inAr || inUr || inEn) hits.push([s + 1, a + 1, inEn ? 'en' : 'ur']);
+      }
+      const paint = limit => out.replaceChildren(h('p', { class: 'soft' }, hits.length ? `${plural(hits.length, 'ayah')} found` : 'Nothing found. Try one word, or a different spelling.'),
+        ...hits.slice(0, limit).map(([s, a, l]) => h('a', { class: 'hit', href: `#surah-${s}-${a}` }, h('b', {}, `${surah(s).name} ${s}:${a}`), h('span', { class: 'ar', lang: 'ar' }, ayahText(s, a)),
+          l === 'en' ? h('span', { class: 'en' }, en[s - 1][a - 1]) : h('span', { class: 'ur', lang: 'ur' }, ur[s - 1][a - 1]))),
+        hits.length > limit ? h('button', { class: 'btn', onclick: () => paint(limit + 40) }, 'Show more') : '');
+      paint(40);
+    } catch { out.replaceChildren(problem('The search text did not load.', () => run(q))); }
+  };
+  let wait; const input = h('input', { class: 'search', id: 'search-text', type: 'search', value: lastSearch, placeholder: 'Arabic, Urdu, English or 2:255', oninput: e => { clearTimeout(wait); wait = setTimeout(() => run(e.target.value), 300); } });
+  show(h('h1', {}, 'Search the Quran'), h('label', {}, h('span', { class: 'sr' }, 'Search'), input), out); run(lastSearch);
+}
+const spokenCache = new Map();
+function spoken(sp, s, a) { const k = s * 1000 + a; let v = spokenCache.get(k); if (!v) spokenCache.set(k, v = plain(sp[s][a].replaceAll('_', ' '))); return v; }
+export const problem = (text, retry) => h('div', { class: 'note', role: 'alert' }, icon('triangle-alert'), h('div', { class: 'stack', style: 'gap:8px' }, h('p', {}, text), retry && h('button', { class: 'btn', onclick: retry }, icon('rotate-ccw'), 'Try again')));
+
+function progressPage() {
+  const { state } = store, saved = store.savedList(), done = store.totalRead(), full = meta.juz.filter((_, i) => { const [r, n] = parahProgress(i); return r === n; }).length, st = state.stop;
+  const started = meta.surahs.filter(s => store.countRead(s.n));
+  const when = t => new Date(t).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' });
+  const ask = h('dialog', {}, h('div', { class: 'stack' }, h('h2', {}, 'Clear all progress?'), h('p', {}, 'This removes your bookmark, recited ayahs, saved ayahs and listening history. It cannot be undone.'),
+    h('div', { class: 'row' }, h('button', { class: 'btn main', onclick: () => ask.close() }, 'Keep my progress'), h('button', { class: 'btn', onclick: () => { ask.close(); store.reset(); toast('Progress cleared.'); } }, 'Clear everything'))));
+  show(h('h1', {}, 'My progress'),
+    h('div', { class: 'facts' }, [[num(done), 'ayahs recited'], [num(full), 'of 30 parahs complete'], [num(store.streak()), 'days in a row']].map(([a, b]) => h('div', {}, h('p', { class: 'big' }, a), h('p', { class: 'soft' }, b)))),
+    st ? h('div', { class: 'row between' }, h('p', {}, `Bookmark: ${surah(st.s).name} ${st.s}:${st.a}, ${when(st.t)}`), h('a', { class: 'btn main', href: `#surah-${st.s}-${st.a}` }, icon('bookmark'), 'Open bookmark'))
+      : h('div', { class: 'stack' }, h('p', {}, 'You have no bookmark yet. Open a surah and tap "I stopped here" on the last ayah you recited.'), h('div', {}, h('a', { class: 'btn main', href: '#surah-1' }, 'Open Al Fatihah'))),
+    started.length > 0 && [h('h2', {}, 'Surahs you started'), h('div', { class: 'list' }, started.map(surahRow))],
+    h('h2', {}, 'Listening history'),
+    state.sessions.length ? h('div', {}, state.sessions.slice(0, 20).map(x => h('div', { class: 'log' }, h('div', {}, h('b', {}, `${surah(x.s).name} ${x.s}:${x.from}${x.to > x.from ? ` to ${x.to}` : ''}`), h('p', { class: 'soft' }, `${when(x.t)}, ${x.ok} of ${x.total} words matched`)), h('a', { class: 'btn', href: `#listen-${x.s}-${x.from}-${x.to}` }, icon('mic'), 'Again'))))
+      : h('p', { class: 'soft' }, 'Nothing yet. Your checked recitations will show here.'),
+    h('h2', {}, 'Saved ayahs'),
+    saved.length ? h('div', {}, saved.map(k => { const [s, a] = k.split(':').map(Number); return h('a', { class: 'hit', href: `#surah-${s}-${a}` }, h('b', {}, `${surah(s).name} ${k}`), h('span', { class: 'ar', lang: 'ar' }, ayahText(s, a))); }))
+      : h('p', { class: 'soft' }, 'No saved ayahs yet. Tap Save on any ayah to keep it here.'),
+    (done > 0 || saved.length > 0 || state.sessions.length > 0) && h('div', {}, h('button', { class: 'btn quiet', onclick: () => ask.showModal() }, 'Clear all progress')), ask);
+}
+
+// ---------- routes ----------
+const listener = createListener({ h, icon, show, view, toast, say, play, stopAudio, problem, plural, surah, ayahText, get, store });
+const places = new Map(); let goingForward = false, shownHash = null; // remembers the place on each page for the Back button
+history.scrollRestoration = 'manual';
+addEventListener('click', e => { if (e.target.closest?.('a[href^="#"]')) { goingForward = true; setTimeout(() => { goingForward = false; }, 300); } }, true);
+function notePlace() {
+  if (shownHash == null) return; const el = [...document.querySelectorAll('.ayah')].find(e => e.getBoundingClientRect().bottom > 88);
+  places.set(shownHash, { y: scrollY, id: el?.id, off: el?.getBoundingClientRect().top });
+}
+function backTo(p) {
+  const go = () => { const el = p.id && document.getElementById(p.id); if (el) scrollBy(0, el.getBoundingClientRect().top - p.off); else scrollTo(0, p.y); };
+  go(); requestAnimationFrame(() => { go(); requestAnimationFrame(go); });
+}
+let forward = true;
+addEventListener('scroll', () => { clearTimeout(notePlace.t); notePlace.t = setTimeout(() => { if (shownHash === location.hash) notePlace(); }, 120); }, { passive: true });
+async function route(keep) {
+  const back = !keep && !forward ? places.get(location.hash) : null, focusId = document.activeElement?.closest?.('.picker') ? document.activeElement.id : '', first = shownHash == null;
+  const [name, ...rest] = (location.hash.slice(1) || 'surahs').split('-'), n = rest.map(Number);
+  route.token = Symbol(); route.repaint = null; stopAudio(); listener.leave();
+  const page = ['surahs', 'parahs', 'search', 'progress', 'listen', 'surah'].includes(name) ? name : 'surahs';
+  document.querySelectorAll('[data-nav]').forEach(a => { const on = a.dataset.nav === (page === 'surah' ? 'surahs' : page); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+  const s = n[0] >= 1 && n[0] <= 114 ? n[0] : 1, inS = a => a >= 1 && a <= surah(s).count ? a : 0;
+  if (!keep && !focusId) window.scrollTo(0, 0);
+  try {
+    if (page === 'surah') await surahPage(s, inS(n[1]));
+    else if (page === 'listen') await listener.page(n[0] ? s : 0, inS(n[1]), inS(n[2]));
+    else ({ surahs: surahsPage, parahs: parahsPage, search: searchPage, progress: progressPage })[page]();
+    shownHash = location.hash;
+    document.title = `${page === 'surah' ? surah(s).name : { surahs: 'Surahs', parahs: 'Parahs', listen: 'Listen to me', search: 'Search', progress: 'My progress' }[page]}, My Tilawat`;
+    if (back) backTo(back);
+    if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
+    else if (!keep && !first) { const t = view.querySelector('h1'); t?.setAttribute('tabindex', '-1'); t?.focus({ preventScroll: true }); }
+  } catch (e) { console.error(e); show(h('h1', {}, 'This page did not load'), problem('Check your internet connection.', () => route())); }
+}
+function settings() {
+  const paint = () => { const p = store.state.prefs; $('#pref-urdu').checked = p.urdu; $('#pref-english').checked = p.english; document.documentElement.style.setProperty('--scale', p.scale); };
+  const again = () => { if (/^#surah-/.test(location.hash)) { const top = [...document.querySelectorAll('.ayah')].find(e => e.getBoundingClientRect().bottom > 80)?.id; route(true).then(() => top && scrollY > 200 && document.getElementById(top)?.scrollIntoView()); } };
+  $('#pref-urdu').onchange = e => { store.setPrefs({ urdu: e.target.checked }); again(); };
+  $('#pref-english').onchange = e => { store.setPrefs({ english: e.target.checked }); again(); };
+  const size = v => store.setPrefs({ scale: Math.round(Math.min(1.6, Math.max(0.8, v)) * 10) / 10 });
+  $('#size-down').onclick = () => size(store.state.prefs.scale - 0.1); $('#size-up').onclick = () => size(store.state.prefs.scale + 0.1); $('#size-reset').onclick = () => size(1);
+  $('#gear').onclick = () => { const open = $('#settings').classList.toggle('open'); $('#gear').setAttribute('aria-expanded', String(open)); };
+  store.onChange(paint); paint();
+}
+async function start() {
+  try { [meta, arabic] = await Promise.all([get('meta'), get('arabic')]); }
+  catch { return show(h('h1', {}, 'My Tilawat'), problem('The Quran text did not load. Check your internet connection.', start)); }
+  if (!start.done) {
+    start.done = true; settings();
+    store.onTrouble(bad => { $('#trouble')?.remove(); if (bad) { const n = problem('This browser is not letting the page save. Your bookmark and progress will be lost when you close it. Turn off private mode, or allow site data.'); n.id = 'trouble'; $('#main').prepend(n); } }); addEventListener('hashchange', () => { forward = goingForward; goingForward = false; route(); }); store.connect();
+    $('.skip').onclick = e => { e.preventDefault(); $('#main').focus(); };
+    store.onChange(() => { if (route.repaint) route.repaint(); else if (/^(#surahs|#progress|#parahs|)$/.test(location.hash) && document.activeElement?.type !== 'search') route(true); });
+  }
+  await route();
+}
+start();

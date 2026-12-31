@@ -1,0 +1,30 @@
+# My Tilawat
+
+A Quran reading and recitation website. It is plain HTML, CSS and JavaScript, with no build step.
+
+* Read all 114 surahs and 30 parahs with Urdu and English translation
+* Bookmark where you stopped and see your progress
+* "Listen to me" checks your recitation word by word, on your own device
+
+It checks words only, not tajweed or short vowels. It can make mistakes.
+
+## Run it
+
+```bash
+python3 -m http.server 8000
+```
+
+Then open http://localhost:8000. The microphone needs HTTPS or localhost.
+
+## Credits
+
+* Arabic text: Tanzil Project, Uthmani script (tanzil.net)
+* Urdu translation: Syed Abul Ala Maududi
+* English translation: Saheeh International
+* Recitation: Mishary Rashid Alafasy, from everyayah.com
+* Listening model: tarteel-ai/whisper-tiny-ar-quran, Apache 2.0. ONNX version by omartariq612, then trimmed to Arabic and compressed
+* ONNX Runtime Web: MIT
+* Fonts: Amiri Quran, Noto Nastaliq Urdu and Figtree, SIL Open Font License 1.1
+* Icons: Lucide, ISC
+
+The text, translations and audio belong to their owners. Check their terms before you reuse them.

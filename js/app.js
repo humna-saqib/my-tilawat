@@ -63,7 +63,8 @@ audio.addEventListener('ended', () => { if (queue && queue.a < queue.to) play(qu
 audio.addEventListener('error', audioFailed);
 
 // ---------- pages ----------
-const opening = t => { const w = t.split(' '); return w.length > 14 ? w.slice(0, 12).join(' ') + ' …' : t; };
+const opening = t => { const w = t.split(' '), n = innerWidth < 600 ? 7 : 12; return w.length > n + 2 ? w.slice(0, n).join(' ') + ' …' : t; };
+export const ayahEnd = a => h('span', { class: 'end', 'aria-label': `End of ayah ${a}` }, '\u06DD' + String(a).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]));
 function hero() {
   const st = store.state.stop, done = store.totalRead();
   const s = st ? st.s : 1; let a = st ? st.a : 1, target = s, next = a;
@@ -71,8 +72,8 @@ function hero() {
   return h('section', { class: 'hero' },
     h('h1', {}, st ? `You stopped at ${surah(s).name} ${s}:${a}` : 'Start your recitation'),
     h('p', { class: 'ar', lang: 'ar' }, opening(ayahText(target, next))),
-    h('div', { class: 'row' },
-      h('a', { class: 'btn', href: `#surah-${target}-${next}` }, icon('book-open'), st ? `Continue from ${target}:${next}` : 'Start with Al Fatihah'),
+    h('div', { class: 'row duo' },
+      h('a', { class: 'btn', href: `#surah-${target}-${next}` }, icon('book-open'), st ? `Continue ${target}:${next}` : 'Start reading'),
       h('a', { class: 'btn ghost', href: st ? `#listen-${target}-${next}` : '#listen-1-1' }, icon('mic'), 'Listen to me')),
     h('div', { class: 'stack', style: 'gap:8px' }, bar(done, TOTAL, 'Quran recited'),
       h('p', {}, done ? `${num(done)} of ${num(TOTAL)} ayahs recited` : 'Tap "I stopped here" on any ayah and this page will remember your place.')));
@@ -111,42 +112,51 @@ function parahProgress(i) {
 }
 
 async function surahPage(n, at) {
-  const s = surah(n), p = store.state.prefs;
-  const [ur, en] = await Promise.all([p.urdu ? get('urdu') : null, p.english ? get('english') : null]);
-  const token = route.token;
-  const list = h('div', {}); const rows = [];
-  const build = a => {
-    const key = `${n}:${a}`, box = h('article', { class: 'ayah', id: `ayah-${n}-${a}`, 'aria-label': `Ayah ${key}` });
-    const paint = () => {
-      const st = store.state.stop, here = st && st.s === n && st.a === a, savedNow = store.isSaved(key);
-      box.classList.toggle('stopped', !!here);
-      top.replaceChildren(...[h('span', { class: 'num' }, key), h('span', { class: 'soft' }, `Parah ${parahOf(n, a)}`),
-        meta.sajda.includes(key) && h('span', { class: 'tag' }, 'Sajda'),
-        here ? h('span', { class: 'tag stop' }, icon('bookmark-check'), 'You stopped here') : store.isRead(n, a) ? h('span', { class: 'tag' }, icon('check'), 'Recited') : null].filter(Boolean));
-      stopBtn.setAttribute('aria-pressed', String(!!here)); saveBtn.setAttribute('aria-pressed', String(savedNow)); saveBtn.lastChild.textContent = savedNow ? 'Saved' : 'Save';
-    };
-    const top = h('div', { class: 'row' });
-    const stopBtn = h('button', { class: 'btn', onclick: () => {
-      const r = store.stopAt(n, a);
-      if (r.offer) toast(`Bookmark moved to ${key}. Did you recite from ayah 1?`, `Count 1 to ${a}`, () => { const all = store.stopAt(n, a, 1); toast(`${plural(all.added, 'more ayah')} added to your progress.`, 'Undo', r.undo); });
-      else toast(`Bookmark moved to ${key}.${r.added ? ` ${plural(r.added, 'ayah')} added to your progress.` : ''}`, 'Undo', r.undo);
-    } }, icon('bookmark'), 'I stopped here');
-    const saveBtn = h('button', { class: 'btn quiet', onclick: () => toast(store.toggleSaved(key) ? `Ayah ${key} saved.` : `Ayah ${key} removed from saved.`) }, icon('star'), 'Save');
-    box.append(top, h('p', { class: 'ar', lang: 'ar' }, arabic[n - 1][a - 1]));
-    if (ur) box.append(h('p', { class: 'ur', lang: 'ur' }, ur[n - 1][a - 1]));
-    if (en) box.append(h('p', { class: 'en' }, en[n - 1][a - 1]));
-    box.append(h('div', { class: 'row', style: 'gap:8px' }, stopBtn, h('button', { class: 'btn quiet', onclick: () => { stopAudio(); play(n, a); } }, icon('play'), 'Play'),
-      h('a', { class: 'btn quiet', href: `#listen-${n}-${a}` }, icon('mic'), 'Recite'), saveBtn,
-      h('button', { class: 'btn quiet', onclick: () => copy([arabic[n - 1][a - 1], ur?.[n - 1][a - 1], en?.[n - 1][a - 1], `Quran ${key}`].filter(Boolean).join('\n')) }, icon('copy'), 'Copy')));
-    box.paint = paint; paint(); return box;
-  };
-  for (let a = 1; a <= s.count; a++) rows.push(build(a));
+  const s = surah(n), p = store.state.prefs, paged = p.view === 'page', token = route.token;
+  const [ur, en] = await Promise.all([p.urdu && !paged ? get('urdu') : null, p.english && !paged ? get('english') : null]);
   if (token !== route.token) return;
-  list.append(...rows); route.repaint = () => rows.forEach(r => r.paint());
-  const r = store.countRead(n);
-  show(h('div', { class: 'head' }, h('div', {}, h('h1', {}, s.name), h('p', { class: 'soft' }, `${s.mean}. Surah ${n}, ${plural(s.count, 'ayah')}, ${s.type === 'meccan' ? 'Makki' : 'Madani'}.${r ? ` ${num(r)} recited.` : ''}`)), h('span', { class: 'ar', lang: 'ar' }, s.ar)),
-    h('div', { class: 'row' }, h('a', { class: 'btn main', href: `#listen-${n}` }, icon('mic'), 'Listen to me'), h('button', { class: 'btn', onclick: () => { stopAudio(); play(n, 1, s.count); } }, icon('play'), 'Play surah')),
-    n !== 1 && n !== 9 && h('p', { class: 'ar bism', lang: 'ar' }, arabic[0][0]), list,
+  const key = a => `${n}:${a}`, here = a => store.state.stop?.s === n && store.state.stop?.a === a;
+  const stopHere = a => {
+    const r = store.stopAt(n, a), k = key(a);
+    if (r.offer) toast(`Bookmark moved to ${k}. Did you recite from ayah 1?`, `Count 1 to ${a}`, () => { const all = store.stopAt(n, a, 1); toast(`${plural(all.added, 'more ayah')} added to your progress.`, 'Undo', r.undo); });
+    else toast(`Bookmark moved to ${k}.${r.added ? ` ${plural(r.added, 'ayah')} added to your progress.` : ''}`, 'Undo', r.undo);
+  };
+  // One set of buttons, used under each ayah and in the page view's action bar.
+  const actions = a => {
+    const small = (name, label, props) => h(props.href ? 'a' : 'button', { class: 'btn quiet tool', 'aria-label': `${label} ayah ${key(a)}`, title: label, ...props }, icon(name), h('span', { class: 'tip' }, label));
+    const stop = h('button', { class: 'btn', onclick: () => stopHere(a) }, icon('bookmark'), 'I stopped here');
+    const keep = small('star', 'Save', { onclick: () => toast(store.toggleSaved(key(a)) ? `Ayah ${key(a)} saved.` : `Ayah ${key(a)} removed from saved.`) });
+    const bar = h('div', { class: 'tools' }, stop, small('play', 'Play', { onclick: () => { stopAudio(); play(n, a); } }), small('mic', 'Recite', { href: `#listen-${n}-${a}` }), keep,
+      small('copy', 'Copy', { onclick: async () => { const [u, e] = await Promise.all([p.urdu ? get('urdu') : null, p.english ? get('english') : null]); copy([ayahText(n, a), u?.[n - 1][a - 1], e?.[n - 1][a - 1], `Quran ${key(a)}`].filter(Boolean).join('\n')); } }));
+    bar.paint = () => { stop.setAttribute('aria-pressed', String(here(a))); stop.lastChild.textContent = here(a) ? 'You stopped here' : 'I stopped here'; const on = store.isSaved(key(a)); keep.setAttribute('aria-pressed', String(on)); keep.lastChild.textContent = on ? 'Saved' : 'Save'; };
+    bar.paint(); return bar;
+  };
+  let body; const painters = [];
+  if (paged) {
+    let open = null; const close = () => { $('.sheetbar')?.remove(); open?.classList.remove('on'); open = null; };
+    const choose = (el, a) => { const same = open === el; close(); if (same) return; open = el; el.classList.add('on'); const bar = actions(a);
+      view.append(h('div', { class: 'sheetbar', role: 'group', 'aria-label': `Ayah ${key(a)}` }, h('b', {}, key(a)), bar, h('button', { class: 'btn quiet tool', 'aria-label': 'Close', onclick: () => { close(); el.focus(); } }, icon('x')))); $('.sheetbar').paint = bar.paint; };
+    body = h('div', { class: 'sheet' }, h('p', { class: 'ar page', lang: 'ar' }, Array.from({ length: s.count }, (_, i) => {
+      const a = i + 1, el = h('span', { class: 'ay', id: `ayah-${n}-${a}`, role: 'button', tabindex: '0', onclick: () => choose(el, a), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(el, a); } } }, ayahText(n, a), ' ', ayahEnd(a));
+      painters.push(() => el.classList.toggle('stopped', here(a))); return [el, ' ']; })));
+    painters.push(() => $('.sheetbar')?.paint());
+  } else {
+    body = h('div', {}, Array.from({ length: s.count }, (_, i) => {
+      const a = i + 1, top = h('div', { class: 'row' }), bar = actions(a);
+      const box = h('article', { class: 'ayah', id: `ayah-${n}-${a}`, 'aria-label': `Ayah ${key(a)}` }, top, h('p', { class: 'ar', lang: 'ar' }, ayahText(n, a), ' ', ayahEnd(a)),
+        ur && h('p', { class: 'ur', lang: 'ur' }, ur[n - 1][a - 1]), en && h('p', { class: 'en' }, en[n - 1][a - 1]), bar);
+      painters.push(() => { box.classList.toggle('stopped', here(a)); bar.paint();
+        top.replaceChildren(...[h('span', { class: 'num' }, key(a)), (a === 1 || parahOf(n, a) !== parahOf(n, a - 1)) && h('span', { class: 'soft' }, `Parah ${parahOf(n, a)}`), meta.sajda.includes(key(a)) && h('span', { class: 'tag' }, 'Sajda'),
+          here(a) ? h('span', { class: 'tag stop' }, icon('bookmark-check'), 'Bookmark') : store.isRead(n, a) && h('span', { class: 'tag' }, icon('check'), 'Recited')].filter(Boolean)); });
+      return box; }));
+  }
+  route.repaint = () => painters.forEach(f => f()); route.repaint();
+  const r = store.countRead(n), setView = v => { if (v === (paged ? 'page' : 'list')) return; store.setPrefs({ view: v }); route(true); };
+  const seg = (v, label) => h('button', { class: 'seg', 'aria-pressed': String(v === (paged ? 'page' : 'list')), onclick: () => setView(v) }, label);
+  show(h('header', { class: 'banner' }, h('p', { class: 'ar', lang: 'ar' }, `سورة ${s.ar}`), h('h1', {}, s.name), h('p', {}, `${s.mean}. ${plural(s.count, 'ayah')}, ${s.type === 'meccan' ? 'Makki' : 'Madani'}.${r ? ` ${num(r)} recited.` : ''}`),
+      h('div', { class: 'row duo' }, h('a', { class: 'btn', href: `#listen-${n}` }, icon('mic'), 'Listen to me'), h('button', { class: 'btn ghost', onclick: () => { stopAudio(); play(n, 1, s.count); } }, icon('play'), 'Play surah'))),
+    h('div', { class: 'segs', role: 'group', 'aria-label': 'How to show the surah' }, seg('list', 'With translation'), seg('page', 'Page view')),
+    n !== 1 && n !== 9 && h('p', { class: 'ar bism', lang: 'ar' }, arabic[0][0]), body,
     h('div', { class: 'row between' }, n > 1 ? h('a', { class: 'btn', href: `#surah-${n - 1}` }, icon('arrow-left'), surah(n - 1).name) : h('span'), n < 114 && h('a', { class: 'btn', href: `#surah-${n + 1}` }, surah(n + 1).name, icon('arrow-right'))));
   if (at) { const el = document.getElementById(`ayah-${n}-${at}`); el?.scrollIntoView({ block: 'start' }); requestAnimationFrame(() => el?.scrollIntoView({ block: 'start' })); }
 }
@@ -204,12 +214,12 @@ function progressPage() {
 }
 
 // ---------- routes ----------
-const listener = createListener({ h, icon, show, view, toast, say, play, stopAudio, problem, plural, surah, ayahText, get, store });
+const listener = createListener({ h, icon, show, view, toast, say, play, stopAudio, problem, plural, surah, ayahText, get, store, ayahEnd });
 const places = new Map(); let goingForward = false, shownHash = null; // remembers the place on each page for the Back button
 history.scrollRestoration = 'manual';
 addEventListener('click', e => { if (e.target.closest?.('a[href^="#"]')) { goingForward = true; setTimeout(() => { goingForward = false; }, 300); } }, true);
 function notePlace() {
-  if (shownHash == null) return; const el = [...document.querySelectorAll('.ayah')].find(e => e.getBoundingClientRect().bottom > 88);
+  if (shownHash == null) return; const el = [...document.querySelectorAll('.ayah, .ay')].find(e => e.getBoundingClientRect().bottom > 88);
   places.set(shownHash, { y: scrollY, id: el?.id, off: el?.getBoundingClientRect().top });
 }
 function backTo(p) {
@@ -239,7 +249,7 @@ async function route(keep) {
 }
 function settings() {
   const paint = () => { const p = store.state.prefs; $('#pref-urdu').checked = p.urdu; $('#pref-english').checked = p.english; document.documentElement.style.setProperty('--scale', p.scale); };
-  const again = () => { if (/^#surah-/.test(location.hash)) { const top = [...document.querySelectorAll('.ayah')].find(e => e.getBoundingClientRect().bottom > 80)?.id; route(true).then(() => top && scrollY > 200 && document.getElementById(top)?.scrollIntoView()); } };
+  const again = () => { if (/^#surah-/.test(location.hash)) { const top = [...document.querySelectorAll('.ayah, .ay')].find(e => e.getBoundingClientRect().bottom > 80)?.id; route(true).then(() => top && scrollY > 200 && document.getElementById(top)?.scrollIntoView()); } };
   $('#pref-urdu').onchange = e => { store.setPrefs({ urdu: e.target.checked }); again(); };
   $('#pref-english').onchange = e => { store.setPrefs({ english: e.target.checked }); again(); };
   const size = v => store.setPrefs({ scale: Math.round(Math.min(1.6, Math.max(0.8, v)) * 10) / 10 });

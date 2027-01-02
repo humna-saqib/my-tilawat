@@ -4,6 +4,7 @@ A Quran reading and recitation website. It is plain HTML, CSS and JavaScript, wi
 
 * Read all 114 surahs and 30 parahs with Urdu and English translation
 * Tap any Arabic word to hear only that word
+* A page that explains how every sign sounds, with words to hear
 * Bookmark where you stopped and see your progress
 * "Listen to me" checks your recitation word by word, on your own device
 

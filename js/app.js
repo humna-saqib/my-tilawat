@@ -1,6 +1,7 @@
 import * as store from './store.js';
 import * as account from './account.js';
 import * as offline from './offline.js';
+import { signsPage } from './signs.js';
 import { createListener } from './listen.js';
 import { plain } from './align.js';
 
@@ -37,7 +38,11 @@ const files = {};
 export const get = name => files[name] ??= fetch(`data/${name}.json`).then(r => { if (!r.ok) throw new Error(name); return r.json(); }).catch(e => { delete files[name]; throw e; });
 let meta, arabic;
 export const surah = n => meta.surahs[n - 1];
-export const ayahText = (s, a) => arabic[s - 1][a - 1];
+// The text file marks a tanween that runs into the next letter with a small meem. Fonts draw that as a real meem, which means
+// something else. Printed Qurans show two uneven marks instead, so the page does too. The text file itself is not changed.
+export const look = t => t.replace(/\u064B\u06ED/g, '\u08F0').replace(/\u064C\u06ED/g, '\u08F1').replace(/\u064D\u06E2/g, '\u08F2');
+export const ayahText = (s, a) => look(arabic[s - 1][a - 1]);
+const ayahCopy = (s, a) => arabic[s - 1][a - 1];
 const parahOf = (s, a) => { let p = 0; for (const [x, y] of meta.juz) if (s > x || (s === x && a >= y)) p++; else break; return p; };
 const TOTAL = 6236;
 
@@ -55,7 +60,7 @@ export function sayWords(s, a, numbers, els = []) {
   els.forEach(e => e?.classList.add('saying')); nextWord();
 }
 function nextWord() { if (!saying || saying.at >= saying.list.length) return stopAudio(); audio.src = saying.list[saying.at++]; audio.play().catch(e => { if (e.name !== 'AbortError') audioFailed(); }); }
-export const wordsOf = (s, a) => arabic[s - 1][a - 1].split(' ').flatMap((w, i) => [h('span', { class: 'wd', 'data-w': i + 1 }, w), ' ']);
+export const wordsOf = (s, a) => ayahText(s, a).split(' ').flatMap((w, i) => [h('span', { class: 'wd', 'data-w': i + 1 }, w), ' ']);
 $('#view').addEventListener('click', e => { const w = e.target.closest('.wd'), home = w?.closest('[data-ayah]'); if (home) hearWord(home, w); });
 function hearWord(home, w) { const [s, a] = home.dataset.ayah.split(':').map(Number); sayWords(s, a, [+w.dataset.w], [w]); }
 // Keyboard: one stop per ayah, then the arrow keys go from word to word.
@@ -148,7 +153,7 @@ async function surahPage(n, at) {
     const stop = h('button', { class: 'btn', onclick: () => stopHere(a) }, icon('bookmark'), 'I stopped here');
     const keep = small('star', 'Save', { onclick: () => toast(store.toggleSaved(key(a)) ? `Ayah ${key(a)} saved.` : `Ayah ${key(a)} removed from saved.`) });
     const bar = h('div', { class: 'tools' }, stop, small('play', 'Play', { onclick: () => { stopAudio(); play(n, a); } }), small('mic', 'Recite', { href: `#listen-${n}-${a}` }), keep,
-      small('copy', 'Copy', { onclick: async () => { const [u, e] = await Promise.all([p.urdu ? get('urdu') : null, p.english ? get('english') : null]); copy([ayahText(n, a), u?.[n - 1][a - 1], e?.[n - 1][a - 1], `Quran ${key(a)}`].filter(Boolean).join('\n')); } }));
+      small('copy', 'Copy', { onclick: async () => { const [u, e] = await Promise.all([p.urdu ? get('urdu') : null, p.english ? get('english') : null]); copy([ayahCopy(n, a), u?.[n - 1][a - 1], e?.[n - 1][a - 1], `Quran ${key(a)}`].filter(Boolean).join('\n')); } }));
     bar.paint = () => { stop.setAttribute('aria-pressed', String(here(a))); stop.lastChild.textContent = here(a) ? 'You stopped here' : 'I stopped here'; const on = store.isSaved(key(a)); keep.setAttribute('aria-pressed', String(on)); keep.lastChild.textContent = on ? 'Saved' : 'Save'; };
     bar.paint(); return bar;
   };
@@ -307,14 +312,14 @@ async function route(keep) {
   const back = !keep && !forward ? places.get(location.hash) : null, focusId = document.activeElement?.closest?.('.picker') ? document.activeElement.id : '', first = shownHash == null;
   const [name, ...rest] = (location.hash.slice(1) || 'surahs').split('-'), n = rest.map(Number);
   route.token = Symbol(); route.repaint = null; stopAudio(); listener.leave();
-  const page = ['surahs', 'parahs', 'search', 'progress', 'listen', 'surah', 'account'].includes(name) ? name : 'surahs';
+  const page = ['surahs', 'parahs', 'search', 'progress', 'listen', 'surah', 'account', 'signs'].includes(name) ? name : 'surahs';
   document.querySelectorAll('[data-nav]').forEach(a => { const on = a.dataset.nav === (page === 'surah' ? 'surahs' : page); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
   const s = n[0] >= 1 && n[0] <= 114 ? n[0] : 1, inS = a => a >= 1 && a <= surah(s).count ? a : 0;
   if (!keep && !focusId) window.scrollTo(0, 0);
   try {
     if (page === 'surah') await surahPage(s, inS(n[1]));
     else if (page === 'listen') await listener.page(n[0] ? s : 0, inS(n[1]), inS(n[2]));
-    else ({ surahs: surahsPage, parahs: parahsPage, search: searchPage, progress: progressPage, account: accountPage })[page]();
+    else ({ surahs: surahsPage, parahs: parahsPage, search: searchPage, progress: progressPage, account: accountPage, signs: () => signsPage({ h, icon, show, play, stopAudio, wordAt: (s, a, i) => { const w = wordsOf(s, a)[(i - 1) * 2]; w.textContent = w.textContent.replace(/[\u06D6-\u06DB]/g, ''); w.tabIndex = 0; w.setAttribute('role', 'button'); return w; } }) })[page]();
     shownHash = location.hash;
     document.title = 'Quran';
     if (back) backTo(back);

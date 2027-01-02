@@ -1,17 +1,18 @@
 // Lets the site open without internet. It keeps one complete, checked copy of the site on the device.
 /* files */
-const VERSION = '575a5030b4e6';
+const VERSION = 'a340b5c1b967';
 const FILES = {
- "index.html": "17ff41927cc844bb408c332f2dac44314d33352a3e5426ea351664dbab515032",
- "style.css": "a90ea74972ad24c17e83f4a62ae86e34cf90b4292c1ed74b204fbcaac39c679d",
+ "index.html": "fb9b18f02720e36c59045088435a6a0efe27a346dc18a3b0fce91d433cbd7c95",
+ "style.css": "3dee5dbcbc77823a2db4e6e5141ae927276838ef56600c94eab38c47c40155c9",
  "js/account.js": "039780927c10a1df9c18d256ce6015fa516bb1e87f19906024e0c8d69dcec929",
  "js/align.js": "33cc232eef10f7a892ccdc8711acbcdf318779ad02f9a5cebbbe604a1bb46968",
- "js/app.js": "376f53adeea7fcce1a8aa9f30481f2410f7ece2602b2b9e992725931d0803b19",
+ "js/app.js": "21f738f51cd1433eb71a274a790acdf60b0316300de7291fe28a95023c30525f",
  "js/asr.js": "2d2bb383f1cb41f997769942751e21d7788a6bdc22d326ece27185bc90150f2f",
  "js/config.js": "71cc38f611c4934d89575bb03c8698cda50d0a2291d3c0983becd1acb374a8f0",
  "js/judge.js": "145373b736ea9598cf907afc6e69c3b482f941d7e095a794623015db27c074eb",
  "js/listen.js": "20ac01156fe358eb6009215a23191bf05b763053d1ed5ebbb703932ff0a33b02",
  "js/offline.js": "dc7218599a4571ffd4b453f53650fda5f687a8289d21557d3a5fd7995e680c37",
+ "js/signs.js": "bc92be6c8e62682adbe648fce2bea371edc55f6f62b8f6b2704dd6d9ec188371",
  "js/store.js": "3798f712374a37d51345cb725a1776f72d25671230014040ae55919feb3c1b91",
  "js/worker.js": "c13fafbeed9379e16a7c13a1194ab4c4b0e2a36440912bb4366e49b2c519628b",
  "data/arabic.json": "8913f181863ae4f3af3739b5a28c97fe62d25533921608b42df26494b7ea0a95",

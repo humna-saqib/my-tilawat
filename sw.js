@@ -1,9 +1,9 @@
 // Lets the site open without internet. It keeps one complete, checked copy of the site on the device.
 /* files */
-const VERSION = 'c380cbafbd4f';
+const VERSION = '5d44c830e10e';
 const FILES = {
- "index.html": "2fb85c83bb315a4c76e6ae090cbb1ddfddb6f4a48ed8615c5cd6da00f72e9782",
- "style.css": "50baa96a771be93310f64260fd563fb3e276936e98cb5e1d76247963103b68ed",
+ "index.html": "17ff41927cc844bb408c332f2dac44314d33352a3e5426ea351664dbab515032",
+ "style.css": "4646f9823669d304cc8d39b623d9b9a75d0b7f3bc82450324c35797c7666da79",
  "js/account.js": "039780927c10a1df9c18d256ce6015fa516bb1e87f19906024e0c8d69dcec929",
  "js/align.js": "33cc232eef10f7a892ccdc8711acbcdf318779ad02f9a5cebbbe604a1bb46968",
  "js/app.js": "b3df3f0bd9198efe2b0aa06ee7e79077be32f1b880fa6d60d5801342c4e82b9d",
@@ -19,9 +19,9 @@ const FILES = {
  "data/meta.json": "d029ef02ed841e5b964cf4650b5a36a4de7ba5412fe2702152aa02e7d19ccfd3",
  "data/spoken.json": "4d0d42b1cb5b48ed4e70bfc26aeee127fc311aed0c0bcc06a1aff11702d0026c",
  "data/urdu.json": "60cc7079405da08ea72fee6c26f5e5625c5817f18c041b6a8c2fe1f981ded737",
- "fonts/amiri-quran.woff2": "8e38360ed9f75923227c7ee65393190b3f75470062c8b7ec1da50dd39417a207",
+ "fonts/arabic.woff2": "a21ce400ecb760f62cc964b72be138770db181f23f7f31e0f759676870ccab0c",
  "fonts/figtree.woff2": "85d7f36bea5381fb9d47b8bf214dcac04a358c7f8676cb186cf0ecbc4ca3968f",
- "fonts/nastaliq.woff2": "741757dc138fc55192a88a6b4962ff49b87378525d701944a89cea1813569ed7",
+ "fonts/urdu.woff2": "8477a4d819c2e8be92836be3111480a0e6a5a6220142821bfe8870726fe6a1f4",
  "icons/icon-180.png": "cbe090551d6fa6d969d436179d27d0486fe168f793515e70963006e31d6a939c",
  "icons/icon-32.png": "c5bc57d20da4c6c119b3059a5bf9913d59d4cec9f67922606b98d0e8e99e62b3",
  "icons/icon.svg": "8a6a23f7354dcaebfd96f0e36d76358650d910a3b3270ef0a7e74c1e35665064",

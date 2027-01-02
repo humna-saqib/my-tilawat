@@ -33,7 +33,7 @@ Then open http://localhost:8000. The microphone needs HTTPS or localhost.
 * Listening model: tarteel-ai/whisper-tiny-ar-quran, Apache 2.0. ONNX version by omartariq612, then trimmed to Arabic and compressed
 * ONNX Runtime Web: MIT
 * Firebase JavaScript SDK: Apache 2.0
-* Fonts: Amiri Quran, Noto Nastaliq Urdu and Figtree, SIL Open Font License 1.1
+* Fonts: Scheherazade New, Noto Naskh Arabic and Figtree, SIL Open Font License 1.1
 * Icons: Lucide, ISC
 
 The text, translations and audio belong to their owners. Check their terms before you reuse them.

@@ -3,6 +3,7 @@
 A Quran reading and recitation website. It is plain HTML, CSS and JavaScript, with no build step.
 
 * Read all 114 surahs and 30 parahs with Urdu and English translation
+* Tap any Arabic word to hear only that word
 * Bookmark where you stopped and see your progress
 * "Listen to me" checks your recitation word by word, on your own device
 
@@ -29,7 +30,7 @@ Then open http://localhost:8000. The microphone needs HTTPS or localhost.
 * Arabic text: Tanzil Project, Uthmani script (tanzil.net)
 * Urdu translation: Syed Abul Ala Maududi
 * English translation: Saheeh International
-* Recitation: Mishary Rashid Alafasy, from everyayah.com
+* Recitation: Mishary Rashid Alafasy, from everyayah.com. Single words from Quran.com
 * Listening model: tarteel-ai/whisper-tiny-ar-quran, Apache 2.0. ONNX version by omartariq612, then trimmed to Arabic and compressed
 * ONNX Runtime Web: MIT
 * Firebase JavaScript SDK: Apache 2.0

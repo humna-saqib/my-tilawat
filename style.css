@@ -136,3 +136,5 @@ body:has(.dock) .toast,body:has(.sheetbar) .toast{bottom:232px}body:has(.dock) .
 .any,.toast span{overflow-wrap:anywhere;min-width:0}
 @media(max-width:400px){.gear .lab{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.gear{width:44px}}
 .small{font-size:14px}.small:empty{display:none}
+.wd{cursor:pointer;border-radius:8px}.wd:hover{background:var(--tint)}.ay:not(.on) .wd:hover{background:none}.ay.on .wd:hover{background:var(--white)}
+.wd.saying,.ay.on .wd.saying,.w.saying{background:var(--green);color:var(--white)}.hint{text-align:center}

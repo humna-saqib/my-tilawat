@@ -1,7 +1,7 @@
 // "Listen to me": the ayahs stay in view, each word lights up when it is heard, and mistakes are marked in place.
 const MAX_SEC = 300, RATE = 16000;
 export function createListener(ui) {
-  const { h, icon, show, toast, say, play, stopAudio, problem, plural, surah, ayahText, get, store, ayahEnd } = ui;
+  const { h, icon, show, toast, say, play, stopAudio, problem, plural, surah, ayahText, get, store, ayahEnd, sayWords } = ui;
   let worker, job = 0, pending = null, mic = null, clipUrl = null, last = null, loaded = false; // last: the newest result, kept so Practice does not lose it
   let onLoad = () => {};
 
@@ -83,7 +83,8 @@ export function createListener(ui) {
     const head = h('div', { class: 'stack', style: 'gap:16px' }), details = h('div', { class: 'stack' }), dock = h('section', { class: 'dock', 'aria-label': 'Recorder' });
 
     // The ayahs, one element per word, so words can light up in place.
-    const spans = words.map((_, i) => h('span', { class: 'w' }, shown(i)));
+    const spans = words.map((_, i) => h('span', { class: 'w', onclick: () => { if (mic || pending || spans[i].closest('.veil')) return; hear([i]); } }, shown(i)));
+    const hear = list => sayWords(s, where[list[0]][0], list.map(i => where[i][1] + 1), list.map(i => spans[i]));
     const sheet = h('div', { class: 'sheet' }, h('p', { class: 'ar page', lang: 'ar' }, range(from, to).flatMap(a => [...words.flatMap((_, i) => where[i][0] === a ? [spans[i], ' '] : []), ayahEnd(a), ' '])));
     const veil = () => { sheet.classList.toggle('veil', !!page.hide); };
     const clear = () => { spans.forEach(x => { x.className = 'w'; x.removeAttribute('title'); }); details.replaceChildren(); };
@@ -147,7 +148,7 @@ export function createListener(ui) {
       const practise = a => { if (last?.key === `${s}:${a}:${a}`) last = null; const hash = `#listen-${s}-${a}-${a}`; if (location.hash === hash) page(s, a, a).then(() => scrollTo(0, 0)); else location.hash = hash; };
       const row = ws => { const w = ws[0], a = where[w.id][0]; return h('div', { class: 'fix' }, h('div', {}, h('p', { class: 'ar', lang: 'ar' }, ws.map(x => shown(x.id)).join(' ')),
         h('p', {}, w.status === 'missed' ? `Ayah ${s}:${a}. You missed ${ws.length > 1 ? `these ${ws.length} words` : 'this word'}.` : [`Ayah ${s}:${a}. ${w.status === 'wrong' ? 'I heard: ' : 'Not sure. I heard: '}`, h('bdi', { lang: 'ar' }, w.heard)])),
-        h('div', { class: 'row', style: 'gap:8px' }, h('button', { class: 'btn', onclick: () => { stopAudio(); play(s, a); } }, icon('volume-2'), 'Hear ayah'), h('button', { class: 'btn quiet', onclick: () => practise(a) }, icon('mic'), 'Practice'))); };
+        h('div', { class: 'row', style: 'gap:8px' }, h('button', { class: 'btn', onclick: () => hear(ws.map(x => x.id)) }, icon('volume-2'), ws.length > 1 ? 'Hear words' : 'Hear word'), h('button', { class: 'btn quiet', onclick: () => { stopAudio(); play(s, a); } }, icon('play'), 'Hear ayah'), h('button', { class: 'btn quiet', onclick: () => practise(a) }, icon('mic'), 'Practice'))); };
       const mistakes = groups.length + res.extras.length, name = mistakes ? `${plural(mistakes, 'mistake')} to fix` : soft.length ? 'No clear mistakes' : 'Every word matched';
       store.addSession({ t: Date.now(), s, from, to: lastAyah, ok, total: said.length, wrong: strong.length });
       head.replaceChildren(h('h1', { tabindex: '-1' }, name), h('p', {}, `${ok} of ${said.length} words matched.${said.length < list.length ? ` You stopped at ayah ${s}:${lastAyah}, so the rest is not counted.` : ''}`),

@@ -45,8 +45,26 @@ const TOTAL = 6236;
 const BUNDLED = new Set([1, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114]);
 const pad = n => String(n).padStart(3, '0');
 const audio = new Audio(); audio.preload = 'auto';
-let queue = null;
-export function stopAudio() { queue = null; audio.pause(); $('.player')?.remove(); document.querySelectorAll('.playing').forEach(e => e.classList.remove('playing')); }
+let queue = null, saying = null; // saying: single words being played
+
+// One word at a time, from Quran.com. The file number is the word's place in the ayah.
+// Do not use the numbers in Quran.com's own word list: they also count pause marks and give the wrong word.
+const wordFile = (s, a, i) => `https://audio.qurancdn.com/wbw/${pad(s)}_${pad(a)}_${pad(s === 37 && a === 130 && i === 4 ? 3 : i)}.mp3`; // 37:130 has its last two words in one recording
+export function sayWords(s, a, numbers, els = []) {
+  stopAudio(); const list = [...new Set(numbers.map(i => wordFile(s, a, i)))]; saying = { list, at: 0, els };
+  els.forEach(e => e?.classList.add('saying')); nextWord();
+}
+function nextWord() { if (!saying || saying.at >= saying.list.length) return stopAudio(); audio.src = saying.list[saying.at++]; audio.play().catch(e => { if (e.name !== 'AbortError') audioFailed(); }); }
+export const wordsOf = (s, a) => arabic[s - 1][a - 1].split(' ').flatMap((w, i) => [h('span', { class: 'wd', 'data-w': i + 1 }, w), ' ']);
+$('#view').addEventListener('click', e => { const w = e.target.closest('.wd'), home = w?.closest('[data-ayah]'); if (home) hearWord(home, w); });
+function hearWord(home, w) { const [s, a] = home.dataset.ayah.split(':').map(Number); sayWords(s, a, [+w.dataset.w], [w]); }
+// Keyboard: one stop per ayah, then the arrow keys go from word to word.
+$('#view').addEventListener('keydown', e => {
+  const home = e.target.closest('[data-ayah]'), step = { ArrowLeft: 1, ArrowRight: -1 }[e.key]; if (!home || (!step && (e.key !== 'Enter' || !e.target.matches('.wd')))) return;
+  e.preventDefault(); const all = [...home.querySelectorAll('.wd')], now = all.indexOf(home.querySelector('.wd.at')), w = all[step ? Math.max(0, Math.min(all.length - 1, now + step)) : Math.max(0, all.indexOf(e.target))];
+  home.querySelector('.wd.at')?.classList.remove('at'); w.classList.add('at'); if (home.matches('p')) { e.target.tabIndex = -1; w.tabIndex = 0; w.setAttribute('role', 'button'); w.focus(); } hearWord(home, w);
+});
+export function stopAudio() { queue = null; saying = null; document.querySelectorAll('.saying').forEach(e => e.classList.remove('saying')); audio.pause(); $('.player')?.remove(); document.querySelectorAll('.playing').forEach(e => e.classList.remove('playing')); }
 export function play(s, a, to = a) {
   if (!queue) stopAudio(); queue = { s, a, to };
   audio.src = BUNDLED.has(s) ? `audio/${pad(s)}${pad(a)}.mp3` : `https://everyayah.com/data/Alafasy_64kbps/${pad(s)}${pad(a)}.mp3`;
@@ -58,10 +76,11 @@ export function play(s, a, to = a) {
   audio.play().catch(e => { if (e.name !== 'AbortError') audioFailed(); });
 }
 function audioFailed() {
+  if (saying) { stopAudio(); return toast('Hearing one word needs internet.'); }
   if (!queue) return; const s = queue.s; stopAudio();
   toast(BUNDLED.has(s) ? 'The audio did not play. Check your connection and try again.' : 'This recitation needs internet. Al Fatihah and Surahs 105 to 114 play without it.');
 }
-audio.addEventListener('ended', () => { if (queue && queue.a < queue.to) play(queue.s, queue.a + 1, queue.to); else stopAudio(); });
+audio.addEventListener('ended', () => { if (saying) return nextWord(); if (queue && queue.a < queue.to) play(queue.s, queue.a + 1, queue.to); else stopAudio(); });
 audio.addEventListener('error', audioFailed);
 
 // ---------- pages ----------
@@ -139,26 +158,28 @@ async function surahPage(n, at) {
     const choose = (el, a) => { const same = open === el; close(); if (same) return; open = el; el.classList.add('on'); const bar = actions(a);
       view.append(h('div', { class: 'sheetbar', role: 'group', 'aria-label': `Ayah ${key(a)}` }, h('b', {}, key(a)), bar, h('button', { class: 'btn quiet tool', 'aria-label': 'Close', onclick: () => { close(); el.focus(); } }, icon('x')))); $('.sheetbar').paint = bar.paint; };
     body = h('div', { class: 'sheet' }, h('p', { class: 'ar page', lang: 'ar' }, Array.from({ length: s.count }, (_, i) => {
-      const a = i + 1, el = h('span', { class: 'ay', id: `ayah-${n}-${a}`, role: 'button', tabindex: '0', onclick: () => choose(el, a), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(el, a); } } }, ayahText(n, a), ' ', ayahEnd(a));
+      const a = i + 1, el = h('span', { class: 'ay', id: `ayah-${n}-${a}`, role: 'button', tabindex: '0', 'data-ayah': key(a), onclick: e => { if (open === el && e.target.closest('.wd')) return; e.stopPropagation(); choose(el, a); }, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(el, a); } } }, wordsOf(n, a), ayahEnd(a));
       painters.push(() => el.classList.toggle('stopped', here(a))); return [el, ' ']; })));
     painters.push(() => $('.sheetbar')?.paint());
   } else {
     body = h('div', {}, Array.from({ length: s.count }, (_, i) => {
       const a = i + 1, top = h('div', { class: 'row' }), bar = actions(a);
-      const box = h('article', { class: 'ayah', id: `ayah-${n}-${a}`, 'aria-label': `Ayah ${key(a)}` }, top, h('p', { class: 'ar', lang: 'ar' }, ayahText(n, a), ' ', ayahEnd(a)),
+      const box = h('article', { class: 'ayah', id: `ayah-${n}-${a}`, 'aria-label': `Ayah ${key(a)}` }, top, h('p', { class: 'ar', lang: 'ar', 'data-ayah': key(a) }, wordsOf(n, a), ayahEnd(a)),
         ur && h('p', { class: 'ur', lang: 'ur' }, ur[n - 1][a - 1]), en && h('p', { class: 'en' }, en[n - 1][a - 1]), bar);
       painters.push(() => { box.classList.toggle('stopped', here(a)); bar.paint();
         top.replaceChildren(...[h('span', { class: 'num' }, key(a)), (a === 1 || parahOf(n, a) !== parahOf(n, a - 1)) && h('span', { class: 'soft' }, `Parah ${parahOf(n, a)}`), meta.sajda.includes(key(a)) && h('span', { class: 'tag' }, 'Sajda'),
           here(a) ? h('span', { class: 'tag stop' }, icon('bookmark-check'), 'Bookmark') : store.isRead(n, a) && h('span', { class: 'tag' }, icon('check'), 'Recited')].filter(Boolean)); });
       return box; }));
   }
+  body.querySelectorAll('p[data-ayah] .wd:first-child').forEach(w => { w.tabIndex = 0; w.setAttribute('role', 'button'); });
   route.repaint = () => painters.forEach(f => f()); route.repaint();
   const r = store.countRead(n), setView = v => { if (v === (paged ? 'page' : 'list')) return; store.setPrefs({ view: v }); route(true); };
   const seg = (v, label) => h('button', { class: 'seg', 'aria-pressed': String(v === (paged ? 'page' : 'list')), onclick: () => setView(v) }, label);
   show(h('header', { class: 'banner' }, h('p', { class: 'ar', lang: 'ar' }, `سورة ${s.ar}`), h('h1', {}, s.name), h('p', {}, `${s.mean}. ${plural(s.count, 'ayah')}, ${s.type === 'meccan' ? 'Makki' : 'Madani'}.${r ? ` ${num(r)} recited.` : ''}`),
       h('div', { class: 'row duo' }, h('a', { class: 'btn', href: `#listen-${n}` }, icon('mic'), 'Listen to me'), h('button', { class: 'btn ghost', onclick: () => { stopAudio(); play(n, 1, s.count); } }, icon('play'), 'Play surah'))),
     h('div', { class: 'segs', role: 'group', 'aria-label': 'How to show the surah' }, seg('list', 'With translation'), seg('page', 'Page view')),
-    n !== 1 && n !== 9 && h('p', { class: 'ar bism', lang: 'ar' }, arabic[0][0]), body,
+    h('p', { class: 'soft hint' }, paged ? 'Tap an ayah, then tap a word in it to hear that word.' : 'Tap any Arabic word to hear it.'),
+    n !== 1 && n !== 9 && h('p', { class: 'ar bism', lang: 'ar', 'data-ayah': '1:1' }, wordsOf(1, 1)), body,
     h('div', { class: 'row between' }, n > 1 ? h('a', { class: 'btn', href: `#surah-${n - 1}` }, icon('arrow-left'), surah(n - 1).name) : h('span'), n < 114 && h('a', { class: 'btn', href: `#surah-${n + 1}` }, surah(n + 1).name, icon('arrow-right'))));
   if (at) { const el = document.getElementById(`ayah-${n}-${at}`); el?.scrollIntoView({ block: 'start' }); requestAnimationFrame(() => el?.scrollIntoView({ block: 'start' })); }
 }
@@ -268,7 +289,7 @@ function paintAccount() {
 }
 
 // ---------- routes ----------
-const listener = createListener({ h, icon, show, view, toast, say, play, stopAudio, problem, plural, surah, ayahText, get, store, ayahEnd });
+const listener = createListener({ h, icon, show, view, toast, say, play, stopAudio, problem, plural, surah, ayahText, get, store, ayahEnd, sayWords });
 const places = new Map(); let goingForward = false, shownHash = null; // remembers the place on each page for the Back button
 history.scrollRestoration = 'manual';
 addEventListener('click', e => { if (e.target.closest?.('a[href^="#"]')) { goingForward = true; setTimeout(() => { goingForward = false; }, 300); } }, true);

@@ -10,6 +10,12 @@ A Quran reading and recitation website. It is plain HTML, CSS and JavaScript, wi
 
 It checks words only, not tajweed or short vowels. It can make mistakes.
 
+It opens without internet after the first visit. Recitation audio streams from the internet, except Al Fatihah and Surahs 105 to 114.
+
+## Change it
+
+After changing any file, run `python3 make-offline.py`. Without this, visitors keep the old version.
+
 ## Run it
 
 ```bash

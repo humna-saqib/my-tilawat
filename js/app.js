@@ -1,5 +1,6 @@
 import * as store from './store.js';
 import * as account from './account.js';
+import * as offline from './offline.js';
 import { createListener } from './listen.js';
 import { plain } from './align.js';
 
@@ -58,7 +59,7 @@ export function play(s, a, to = a) {
 }
 function audioFailed() {
   if (!queue) return; const s = queue.s; stopAudio();
-  toast(BUNDLED.has(s) ? 'The audio did not play. Check your connection and try again.' : 'The audio did not load. Check your internet connection and try again.');
+  toast(BUNDLED.has(s) ? 'The audio did not play. Check your connection and try again.' : 'This recitation needs internet. Al Fatihah and Surahs 105 to 114 play without it.');
 }
 audio.addEventListener('ended', () => { if (queue && queue.a < queue.to) play(queue.s, queue.a + 1, queue.to); else stopAudio(); });
 audio.addEventListener('error', audioFailed);
@@ -319,7 +320,7 @@ async function start() {
     let was; account.onChange(() => { paintAccount(); const id = account.user?.id || ''; const moved = was !== undefined && was !== id; was = id; if (moved) { listener.forget(); $('.toast')?.remove(); }
       if (location.hash === '#account') route(true); else if (moved) route();
       if (moved && account.user) toast(store.guestHasProgress() ? 'This browser has progress from before you signed in.' : `Signed in as ${account.user.name}.`, store.guestHasProgress() && location.hash !== '#account' ? 'Look' : null, () => { location.hash = '#account'; }); });
-    paintAccount(); account.start();
+    paintAccount(); account.start(); offline.start({ toast, show: t => { $('#offline').textContent = t; } });
     $('.skip').onclick = e => { e.preventDefault(); $('#main').focus(); };
     store.onChange(() => { if (route.repaint) route.repaint(); else if (/^(#surahs|#progress|#parahs|)$/.test(location.hash) && document.activeElement?.type !== 'search') route(true); });
   }

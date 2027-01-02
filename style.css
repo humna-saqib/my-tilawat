@@ -135,3 +135,4 @@ body:has(.dock) .toast,body:has(.sheetbar) .toast{bottom:232px}body:has(.dock) .
 @media(max-width:860px){.who{margin-left:auto;max-width:40%;padding-inline:8px}.gear{padding-inline:8px}}
 .any,.toast span{overflow-wrap:anywhere;min-width:0}
 @media(max-width:400px){.gear .lab{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.gear{width:44px}}
+.small{font-size:14px}.small:empty{display:none}

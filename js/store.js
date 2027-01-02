@@ -126,7 +126,7 @@ export function dropGuest() { try { localStorage.removeItem(GUEST); } catch { /*
 // Joins this copy with the account copy. One at a time. Tries again by itself when the connection is back.
 export function sync() {
   if (!cloud) return Promise.resolve(); if (busy) { again = true; return busy; }
-  const id = person, mine = cloud; synced = 'saving';
+  const id = person, mine = cloud; synced = navigator.onLine === false ? 'waiting' : 'saving';
   busy = (async () => {
     let ok = true;
     try {

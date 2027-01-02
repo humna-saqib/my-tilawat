@@ -312,7 +312,7 @@ function settings() {
 }
 async function start() {
   try { [meta, arabic] = await Promise.all([get('meta'), get('arabic')]); }
-  catch { return show(h('h1', {}, 'My Tilawat'), problem('The Quran text did not load. Check your internet connection.', start)); }
+  catch { return show(h('h1', {}, 'Quran'), problem('The Quran text did not load. Check your internet connection.', start)); }
   if (!start.done) {
     start.done = true; settings();
     store.onTrouble(bad => { $('#trouble')?.remove(); if (bad) { const n = problem('This browser is not letting the page save. Your bookmark and progress will be lost when you close it. Turn off private mode, or allow site data.'); n.id = 'trouble'; $('#main').prepend(n); } }); addEventListener('hashchange', () => { forward = goingForward; goingForward = false; route(); }); store.connect();

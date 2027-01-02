@@ -1,4 +1,4 @@
-# My Tilawat
+# Quran
 
 A Quran reading and recitation website. It is plain HTML, CSS and JavaScript, with no build step.
 

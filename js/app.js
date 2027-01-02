@@ -294,7 +294,7 @@ async function route(keep) {
     else if (page === 'listen') await listener.page(n[0] ? s : 0, inS(n[1]), inS(n[2]));
     else ({ surahs: surahsPage, parahs: parahsPage, search: searchPage, progress: progressPage, account: accountPage })[page]();
     shownHash = location.hash;
-    document.title = `${page === 'surah' ? surah(s).name : { surahs: 'Surahs', parahs: 'Parahs', listen: 'Listen to me', search: 'Search', progress: 'My progress', account: 'Your account' }[page]}, My Tilawat`;
+    document.title = 'Quran';
     if (back) backTo(back);
     if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
     else if (!keep && !first) { const t = view.querySelector('h1'); t?.setAttribute('tabindex', '-1'); t?.focus({ preventScroll: true }); }

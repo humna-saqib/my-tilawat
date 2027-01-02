@@ -6,6 +6,8 @@ A Quran reading and recitation website. It is plain HTML, CSS and JavaScript, wi
 * Bookmark where you stopped and see your progress
 * "Listen to me" checks your recitation word by word, on your own device
 
+* Family login: each person has a private bookmark on every device. See [SETUP-LOGIN.md](SETUP-LOGIN.md)
+
 It checks words only, not tajweed or short vowels. It can make mistakes.
 
 ## Run it
@@ -24,6 +26,7 @@ Then open http://localhost:8000. The microphone needs HTTPS or localhost.
 * Recitation: Mishary Rashid Alafasy, from everyayah.com
 * Listening model: tarteel-ai/whisper-tiny-ar-quran, Apache 2.0. ONNX version by omartariq612, then trimmed to Arabic and compressed
 * ONNX Runtime Web: MIT
+* Firebase JavaScript SDK: Apache 2.0
 * Fonts: Amiri Quran, Noto Nastaliq Urdu and Figtree, SIL Open Font License 1.1
 * Icons: Lucide, ISC
 

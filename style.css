@@ -129,3 +129,8 @@ body:has(.dock) .toast,body:has(.sheetbar) .toast{bottom:232px}body:has(.dock) .
 .list a{padding-inline:0;gap:4px 8px}}
 .tools .btn{white-space:nowrap}
 @media(max-width:860px){.tools .btn:first-child{padding-inline:12px;gap:8px}.sheetbar{grid-template-columns:1fr auto;padding:4px 8px 8px 16px}.sheetbar .tools{grid-column:1/-1;grid-row:2}.sheetbar .tools .btn:first-child{margin-right:auto;font-size:16px}body:has(.sheetbar) .toast{bottom:200px}}
+/* account */
+.who{justify-content:flex-start;max-width:100%}.who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gate{max-width:440px;width:100%;margin-inline:auto}.full{width:100%}.or{text-align:center}.spin{animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
+@media(max-width:860px){.who{margin-left:auto;max-width:40%;padding-inline:8px}.gear{padding-inline:8px}}
+.any,.toast span{overflow-wrap:anywhere;min-width:0}

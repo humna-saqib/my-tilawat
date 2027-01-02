@@ -169,5 +169,6 @@ export function createListener(ui) {
     // Get the tool ready early, unless the person is saving data.
     const net = navigator.connection; if (!loaded && !net?.saveData && net?.type !== 'cellular') setTimeout(() => { if (here()) engine().postMessage({ type: 'warm' }); }, 400);
   }
-  return { page, leave };
+  const forget = () => { leave(); last = null; if (clipUrl) { URL.revokeObjectURL(clipUrl); clipUrl = null; } }; // another person is here now
+  return { page, leave, forget };
 }

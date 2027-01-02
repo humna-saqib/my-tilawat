@@ -1,4 +1,5 @@
 import * as store from './store.js';
+import * as account from './account.js';
 import { createListener } from './listen.js';
 import { plain } from './align.js';
 
@@ -118,7 +119,7 @@ async function surahPage(n, at) {
   const key = a => `${n}:${a}`, here = a => store.state.stop?.s === n && store.state.stop?.a === a;
   const stopHere = a => {
     const r = store.stopAt(n, a), k = key(a);
-    if (r.offer) toast(`Bookmark moved to ${k}. Did you recite from ayah 1?`, `Count 1 to ${a}`, () => { const all = store.stopAt(n, a, 1); toast(`${plural(all.added, 'more ayah')} added to your progress.`, 'Undo', r.undo); });
+    if (r.offer) toast(`Bookmark moved to ${k}. Did you recite from ayah 1?`, `Count 1 to ${a}`, () => { if (!r.samePerson()) return; const all = store.stopAt(n, a, 1); toast(`${plural(all.added, 'more ayah')} added to your progress.`, 'Undo', r.undo); });
     else toast(`Bookmark moved to ${k}.${r.added ? ` ${plural(r.added, 'ayah')} added to your progress.` : ''}`, 'Undo', r.undo);
   };
   // One set of buttons, used under each ayah and in the page view's action bar.
@@ -213,6 +214,58 @@ function progressPage() {
     (done > 0 || saved.length > 0 || state.sessions.length > 0) && h('div', {}, h('button', { class: 'btn quiet', onclick: () => ask.showModal() }, 'Clear all progress')), ask);
 }
 
+// ---------- account ----------
+function accountPage() {
+  const { user } = account;
+  if (!account.available) return show(h('h1', {}, 'Your account'), h('p', {}, 'Login is not set up on this website yet. Your bookmark is saved in this browser.'));
+  if (account.failed && !user) return show(h('h1', {}, 'Your account'), problem('The login did not load. Check your internet connection. I keep trying by myself.', () => location.reload()));
+  if (!account.settled) return show(h('h1', {}, 'Your account'), h('p', { class: 'soft' }, 'Checking if you are signed in.'), h('div', { class: 'skeleton' }));
+  if (user) {
+    accountPage.mode = 'in'; // the next person on this device starts at Sign in
+    const text = { saving: 'Saving to your account.', saved: 'Everything is saved to your account.', waiting: 'Not saved to your account yet. I will try again when you are online. It is safe in this browser.', off: '' };
+    const line = h('p', { class: 'row', role: 'status' }), ask = h('dialog', {}, h('div', { class: 'stack' }, h('h2', {}, 'Sign out now?'), h('p', {}, 'Your last changes have not reached your account yet. They stay in this browser and will be sent when you sign in here again.'),
+      h('div', { class: 'row' }, h('button', { class: 'btn main', onclick: () => ask.close() }, 'Stay signed in'), h('button', { class: 'btn', onclick: () => { ask.close(); leave(); } }, 'Sign out anyway'))));
+    const leave = async () => { try { await account.signOut(); toast('Signed out.'); } catch { toast('Could not sign out. Try again.'); } };
+    const paint = () => line.replaceChildren(icon(store.syncState() === 'saved' ? 'check' : store.syncState() === 'waiting' ? 'triangle-alert' : 'loader-circle', store.syncState() === 'saving' ? 'spin' : ''), h('span', {}, text[store.syncState()]));
+    paint(); route.repaint = paint;
+    const tryIt = async (e, run) => { const b = e.currentTarget; b.disabled = true; try { await run(); } catch (x) { toast(account.why(x)); } b.disabled = false; };
+    const confirm = !user.confirmed && h('div', { class: 'note' }, icon('triangle-alert'), h('div', { class: 'stack', style: 'gap:16px' }, h('p', {}, 'One last step: open the email we sent you and tap the link. Look in spam too. Until then your bookmark is saved on this device only.'),
+      h('div', { class: 'row' }, h('button', { class: 'btn main', onclick: e => tryIt(e, async () => { toast(await account.checkConfirmed() ? 'Email confirmed. Your account is ready.' : 'Not confirmed yet. Tap the link in the email first.'); }) }, 'I tapped the link'),
+        h('button', { class: 'btn', onclick: e => tryIt(e, async () => { await account.sendAgain(); toast('Email sent again.'); }) }, 'Send it again'))));
+    return show(h('h1', { class: 'any' }, `Assalamu alaikum, ${user.name}`), h('p', { class: 'soft any' }, user.email), confirm || line,
+      store.guestHasProgress() && h('div', { class: 'note' }, icon('bookmark'), h('div', { class: 'stack', style: 'gap:16px' }, h('p', {}, 'This browser has a bookmark and progress from before you signed in. Is it yours?'),
+        h('div', { class: 'row' }, h('button', { class: 'btn main', onclick: () => { store.takeGuest(); toast('Added to your account.'); route(true); } }, 'Yes, add it to my account'), h('button', { class: 'btn', onclick: () => { store.leaveGuest(); toast('Left on this device for its owner.'); route(true); } }, 'No, it is not mine')))),
+      h('div', { class: 'row' }, h('a', { class: 'btn main', href: '#surahs' }, icon('book-open'), 'Continue reading'), h('button', { class: 'btn', onclick: async e => { e.currentTarget.disabled = true; await store.flush(); store.unsaved() ? (ask.showModal(), route.again?.()) : await leave(); const b = $('#sign-out'); if (b) b.disabled = false; }, id: 'sign-out' }, 'Sign out')), ask);
+  }
+  let mode = accountPage.mode || 'in';
+  const error = h('div', { role: 'alert', id: 'sign-error' }), busy = async (button, run) => {
+    error.replaceChildren(); const from = document.activeElement?.id; const all = [...view.querySelectorAll('button,input')]; all.forEach(b => { b.disabled = true; }); const was = button.textContent; button.textContent = 'One moment';
+    try { await run(); } catch (e) { error.replaceChildren(problem(account.why(e))); } finally { all.forEach(b => { b.disabled = false; }); button.textContent = was; if (error.firstChild) { const p = $('#password') || button; p.setAttribute('aria-invalid', 'true'); p.setAttribute('aria-describedby', 'sign-error'); ($('#' + (from || 'password')) || button).focus(); } }
+  };
+  const field = (id, label, props) => h('label', { class: 'field' }, label, h('input', { id, name: id, required: true, ...props }));
+  const body = h('div', { class: 'stack' });
+  const draw = () => {
+    accountPage.mode = mode; const isNew = mode === 'new';
+    const google = h('button', { class: 'btn full', type: 'button', onclick: () => busy(google, account.withGoogle) }, 'Continue with Google');
+    const send = h('button', { class: 'btn main full', type: 'submit' }, isNew ? 'Create account' : 'Sign in');
+    const form = h('form', { class: 'stack', novalidate: true, onsubmit: e => { e.preventDefault(); const v = id => $('#' + id).value;
+      if (isNew && !v('name').trim()) return error.replaceChildren(problem('Type your name.'));
+      busy(send, () => isNew ? account.signUp(v('name'), v('email'), v('password')) : account.signIn(v('email'), v('password'))); } },
+      isNew && field('name', 'Your name', { type: 'text', autocomplete: 'name', maxlength: 40 }), field('email', 'Email', { type: 'email', autocomplete: 'email' }),
+      field('password', isNew ? 'Choose a password, 6 or more letters' : 'Password', { type: 'password', autocomplete: isNew ? 'new-password' : 'current-password' }), error, send);
+    body.replaceChildren(h('div', { class: 'segs', role: 'group', 'aria-label': 'Sign in or create an account' }, h('button', { class: 'seg', 'aria-pressed': String(!isNew), onclick: () => { mode = 'in'; draw(); body.querySelector('.seg').focus(); } }, 'Sign in'), h('button', { class: 'seg', 'aria-pressed': String(isNew), onclick: () => { mode = 'new'; draw(); body.querySelectorAll('.seg')[1].focus(); } }, 'New account')),
+      google, h('p', { class: 'or soft' }, 'or use email'), form,
+      ...(isNew ? [] : [h('button', { class: 'btn quiet', onclick: e => busy(e.currentTarget, async () => { await account.resetPassword($('#email').value); toast('If this email has an account, a reset link is on its way.'); }) }, 'I forgot my password')]));
+    error.replaceChildren();
+  };
+  draw();
+  show(h('div', { class: 'gate stack' }, h('div', { class: 'stack', style: 'gap:8px' }, h('h1', {}, 'Your own bookmark'), h('p', { class: 'soft' }, 'Sign in so your place, progress and saved ayahs stay yours, on any phone or computer. Each person in the family makes their own account.')), body));
+}
+function paintAccount() {
+  const link = $('#account'); link.hidden = !account.available; if (!account.available) return;
+  const { user } = account; link.lastChild.textContent = user ? user.name : account.settled ? 'Sign in' : 'Account'; link.setAttribute('aria-label', user ? `Your account, ${user.name}` : 'Sign in');
+}
+
 // ---------- routes ----------
 const listener = createListener({ h, icon, show, view, toast, say, play, stopAudio, problem, plural, surah, ayahText, get, store, ayahEnd });
 const places = new Map(); let goingForward = false, shownHash = null; // remembers the place on each page for the Back button
@@ -232,16 +285,16 @@ async function route(keep) {
   const back = !keep && !forward ? places.get(location.hash) : null, focusId = document.activeElement?.closest?.('.picker') ? document.activeElement.id : '', first = shownHash == null;
   const [name, ...rest] = (location.hash.slice(1) || 'surahs').split('-'), n = rest.map(Number);
   route.token = Symbol(); route.repaint = null; stopAudio(); listener.leave();
-  const page = ['surahs', 'parahs', 'search', 'progress', 'listen', 'surah'].includes(name) ? name : 'surahs';
+  const page = ['surahs', 'parahs', 'search', 'progress', 'listen', 'surah', 'account'].includes(name) ? name : 'surahs';
   document.querySelectorAll('[data-nav]').forEach(a => { const on = a.dataset.nav === (page === 'surah' ? 'surahs' : page); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
   const s = n[0] >= 1 && n[0] <= 114 ? n[0] : 1, inS = a => a >= 1 && a <= surah(s).count ? a : 0;
   if (!keep && !focusId) window.scrollTo(0, 0);
   try {
     if (page === 'surah') await surahPage(s, inS(n[1]));
     else if (page === 'listen') await listener.page(n[0] ? s : 0, inS(n[1]), inS(n[2]));
-    else ({ surahs: surahsPage, parahs: parahsPage, search: searchPage, progress: progressPage })[page]();
+    else ({ surahs: surahsPage, parahs: parahsPage, search: searchPage, progress: progressPage, account: accountPage })[page]();
     shownHash = location.hash;
-    document.title = `${page === 'surah' ? surah(s).name : { surahs: 'Surahs', parahs: 'Parahs', listen: 'Listen to me', search: 'Search', progress: 'My progress' }[page]}, My Tilawat`;
+    document.title = `${page === 'surah' ? surah(s).name : { surahs: 'Surahs', parahs: 'Parahs', listen: 'Listen to me', search: 'Search', progress: 'My progress', account: 'Your account' }[page]}, My Tilawat`;
     if (back) backTo(back);
     if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
     else if (!keep && !first) { const t = view.querySelector('h1'); t?.setAttribute('tabindex', '-1'); t?.focus({ preventScroll: true }); }
@@ -263,6 +316,10 @@ async function start() {
   if (!start.done) {
     start.done = true; settings();
     store.onTrouble(bad => { $('#trouble')?.remove(); if (bad) { const n = problem('This browser is not letting the page save. Your bookmark and progress will be lost when you close it. Turn off private mode, or allow site data.'); n.id = 'trouble'; $('#main').prepend(n); } }); addEventListener('hashchange', () => { forward = goingForward; goingForward = false; route(); }); store.connect();
+    let was; account.onChange(() => { paintAccount(); const id = account.user?.id || ''; const moved = was !== undefined && was !== id; was = id; if (moved) { listener.forget(); $('.toast')?.remove(); }
+      if (location.hash === '#account') route(true); else if (moved) route();
+      if (moved && account.user) toast(store.guestHasProgress() ? 'This browser has progress from before you signed in.' : `Signed in as ${account.user.name}.`, store.guestHasProgress() && location.hash !== '#account' ? 'Look' : null, () => { location.hash = '#account'; }); });
+    paintAccount(); account.start();
     $('.skip').onclick = e => { e.preventDefault(); $('#main').focus(); };
     store.onChange(() => { if (route.repaint) route.repaint(); else if (/^(#surahs|#progress|#parahs|)$/.test(location.hash) && document.activeElement?.type !== 'search') route(true); });
   }
